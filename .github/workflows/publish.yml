@@ -1,0 +1,83 @@
+name: Validate and publish SQL For Beginners Playground
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sql-beginners-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Initialize browsable source from the verified release package
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path, PurePosixPath
+          import hashlib, zipfile
+          target = Path('site')
+          archive = Path('sql-for-beginners-playground-v1.0.zip')
+          if not target.exists():
+              expected = '6a35b9afc8713d5b68f8a434953034ffe0d4938bbd67080ec276ecbc8602c608'
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+                  raise SystemExit('Release package checksum does not match')
+              with zipfile.ZipFile(archive) as z:
+                  for item in z.infolist():
+                      path = PurePosixPath(item.filename)
+                      if path.is_absolute() or '..' in path.parts or not path.parts or path.parts[0] != 'sql-for-beginners-playground':
+                          raise SystemExit('Unexpected archive path')
+                      if (item.external_attr >> 16) & 0o170000 == 0o120000:
+                          raise SystemExit('Symlinks are not allowed')
+                      relative = Path(*path.parts[1:])
+                      if item.is_dir():
+                          (target / relative).mkdir(parents=True, exist_ok=True)
+                      else:
+                          out = target / relative
+                          out.parent.mkdir(parents=True, exist_ok=True)
+                          out.write_bytes(z.read(item))
+          if not (target / 'README.md').is_file():
+              raise SystemExit('Project source is missing')
+          PYCODE
+      - name: Verify SQL lessons, challenges and grading
+        working-directory: site
+        run: |
+          node --check dist/app.js
+          node --check dist/worker.js
+          node --test tests/engine.test.cjs
+      - name: Commit initial expanded project source if needed
+        run: |
+          git add site
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Publish complete SQL learning site, sample data and tests'
+            git push origin HEAD:main
+          fi
+      - name: Upload the public demo only
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
