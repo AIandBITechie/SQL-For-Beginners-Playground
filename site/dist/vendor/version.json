@@ -1,0 +1,6 @@
+{
+  "package": "sql.js",
+  "version": "1.17.0",
+  "integrity": "sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==",
+  "source": "https://github.com/sql-js/sql.js"
+}
